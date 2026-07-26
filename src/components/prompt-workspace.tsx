@@ -159,7 +159,7 @@ function AgentEvaluationCard({
     {
       label: "分类准确率",
       value: evaluation.classificationAccuracy,
-      description: "AI问题分类与人工复核结果一致的比例",
+      description: "AI分类结果与人工复核分类结果一致的比例",
     },
     {
       label: "优先级准确率",
@@ -169,7 +169,7 @@ function AgentEvaluationCard({
     {
       label: "综合一致率",
       value: evaluation.overallAccuracy,
-      description: "AI分类和优先级同时与人工判断一致的比例",
+      description: "AI分类和优先级同时与人工复核结果一致的比例",
     },
   ];
 

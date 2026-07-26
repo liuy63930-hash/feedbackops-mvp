@@ -35,7 +35,6 @@ const emptyDashboardSnapshot: DashboardSnapshot = {
   analysisCount: 0,
   badCaseCount: 0,
   reviewCount: 0,
-  reviewAccuracy: null,
   highPriorityCount: 0,
   categoryStats: [],
   highPriorityAnalyses: [],
@@ -648,24 +647,6 @@ export function DashboardWorkspace() {
                 <p className="mt-1 text-3xl font-bold tracking-tight">{metric.value}</p>
               </div>
             ))}
-          </div>
-          <div className="mt-3 rounded-xl bg-slate-50 p-4">
-            <div className="flex items-end justify-between">
-              <div>
-                <p className="text-sm font-bold text-slate-700">AI判断一致率</p>
-                <p className="mt-1 text-3xl font-bold text-blue-600">
-                  {dashboardData.reviewAccuracy === null
-                    ? "—"
-                    : `${dashboardData.reviewAccuracy}%`}
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
-              <div
-                className="h-full rounded-full bg-blue-500"
-                style={{ width: `${dashboardData.reviewAccuracy ?? 0}%` }}
-              />
-            </div>
           </div>
         </article>
       </div>

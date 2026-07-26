@@ -1,82 +1,117 @@
 import {
   listAnalyses,
   listBadCases,
+  listReviewResults,
   listReviews,
-  saveReview,
 } from "@/data/repositories/feedbackops-repository";
 import {
   getBadCasesFromRepositories,
   setBadCasePromptIteration,
 } from "@/data/queries/bad-case-query";
+import { writeCollection } from "@/data/storage/local-storage";
+import { STORAGE_KEYS } from "@/data/storage/storage-keys";
 import type { Analysis, Category, Priority, Review } from "@/types/feedbackops";
 
 const TEST_REVIEW_PREFIX = "review-test-ai-loop-2026-07-21";
-const CORRECT_TARGET = 3;
-const INCORRECT_TARGET = 5;
-
-const categories: Category[] = [
-  "工作流/节点配置",
-  "API/外部调用",
-  "知识库/RAG",
-  "代码/参数",
-  "插件/工具",
-  "发布部署/访问",
-  "计费/积分",
-  "模板/新手引导",
-  "平台稳定性/服务体验",
+const humanEvaluationOverrides: Array<{
+  feedbackIncludes: string;
+  category?: Category;
+  priority?: Priority;
+}> = [
+  {
+    feedbackIncludes: "官方发布的飞常准插件",
+    category: "插件/工具",
+  },
+  {
+    feedbackIncludes: "Doc Maker的create_document插件",
+    category: "插件/工具",
+  },
+  {
+    feedbackIncludes: "扣子没有客服",
+    priority: "中",
+  },
+  {
+    feedbackIncludes: "四十万积分直接清空",
+    priority: "高",
+  },
+  {
+    feedbackIncludes: "调用api到生产环境之后",
+    priority: "中",
+  },
+  {
+    feedbackIncludes: "调用Nano Banana一直运行不成功",
+    priority: "高",
+  },
+  {
+    feedbackIncludes: "模板商店的模板为啥没有复制功能",
+    priority: "中",
+  },
+  {
+    feedbackIncludes: "模板商店的模板都没法复制",
+    priority: "中",
+  },
+  {
+    feedbackIncludes: "API playground时返回结果为空",
+    priority: "中",
+  },
+  {
+    feedbackIncludes: "大模型输出完全正确，但节点输出为空",
+    priority: "中",
+  },
 ];
 
 export interface AiEvaluationSeedResult {
   reviewsCreated: number;
   correctReviewsTotal: number;
+  partiallyCorrectReviewsTotal: number;
   incorrectReviewsTotal: number;
   badCasesEnsured: number;
   promptIterationsEnsured: number;
-}
-
-function getCorrectedCategory(category: Category) {
-  const currentIndex = categories.indexOf(category);
-  return categories[(currentIndex + 1) % categories.length];
-}
-
-function getCorrectedPriority(priority: Priority): Priority {
-  return priority === "高" ? "中" : "高";
 }
 
 function testTimestamp(index: number) {
   return new Date(Date.UTC(2026, 6, 21, 2, index, 0)).toISOString();
 }
 
-function buildCorrectReview(analysis: Analysis, index: number): Review {
-  const createdAt = testTimestamp(index);
-  return {
-    id: `${TEST_REVIEW_PREFIX}-correct-${analysis.id}`,
-    feedbackId: analysis.feedbackId,
-    analysisId: analysis.id,
-    judgment: "correct",
-    correctedCategory: analysis.category,
-    correctedPriority: analysis.priority,
-    additionalTags: [],
-    note: "【AI评测闭环测试】人工确认AI分类、优先级和原因判断均正确。",
-    createdAt,
-    updatedAt: createdAt,
+function getHumanEvaluation(analysis: Analysis) {
+  const humanEvaluation = {
+    category: analysis.category,
+    priority: analysis.priority,
   };
+
+  humanEvaluationOverrides.forEach((override) => {
+    if (!analysis.feedback.includes(override.feedbackIncludes)) return;
+    if (override.category) humanEvaluation.category = override.category;
+    if (override.priority) humanEvaluation.priority = override.priority;
+  });
+
+  return humanEvaluation;
 }
 
-function buildIncorrectReview(analysis: Analysis, index: number): Review {
-  const correctedCategory = getCorrectedCategory(analysis.category);
-  const correctedPriority = getCorrectedPriority(analysis.priority);
-  const createdAt = testTimestamp(CORRECT_TARGET + index);
+function buildSeedReview(analysis: Analysis, index: number): Review {
+  const createdAt = testTimestamp(index);
+  const humanEvaluation = getHumanEvaluation(analysis);
+  const categoryMatches = analysis.category === humanEvaluation.category;
+  const priorityMatches = analysis.priority === humanEvaluation.priority;
+  const judgment =
+    categoryMatches && priorityMatches
+      ? "correct"
+      : categoryMatches || priorityMatches
+        ? "partially_correct"
+        : "incorrect";
 
   return {
-    id: `${TEST_REVIEW_PREFIX}-incorrect-${analysis.id}`,
+    id: `${TEST_REVIEW_PREFIX}-${analysis.id}`,
     feedbackId: analysis.feedbackId,
     analysisId: analysis.id,
-    judgment: "incorrect",
-    correctedCategory,
-    correctedPriority,
+    judgment,
+    correctedCategory: humanEvaluation.category,
+    correctedPriority: humanEvaluation.priority,
     additionalTags: [],
-    note: `【AI评测闭环测试】原AI分类错误：${analysis.category}应修正为${correctedCategory}；原AI优先级错误：${analysis.priority}应修正为${correctedPriority}；原因判断错误：原判断“${analysis.reasoning.slice(0, 72)}”未准确覆盖反馈中的核心影响和责任边界。`,
+    note:
+      judgment === "correct"
+        ? "【AI评测闭环测试】人工确认AI分类和优先级判断均正确。"
+        : `【AI评测闭环测试】人工标注分类为“${humanEvaluation.category}”、优先级为“${humanEvaluation.priority}”；AI分类${categoryMatches ? "正确" : "错误"}，AI优先级${priorityMatches ? "正确" : "错误"}。`,
     createdAt,
     updatedAt: createdAt,
   };
@@ -84,38 +119,30 @@ function buildIncorrectReview(analysis: Analysis, index: number): Review {
 
 export function seedAiEvaluationReviews(): AiEvaluationSeedResult {
   const existingReviews = listReviews();
-  const existingTestReviews = existingReviews.filter((review) =>
-    review.id.startsWith(TEST_REVIEW_PREFIX),
+  const existingReviewResults = listReviewResults();
+  const manualReviews = existingReviews.filter(
+    (review) => !review.id.startsWith(TEST_REVIEW_PREFIX),
   );
-  const reviewedAnalysisIds = new Set(
-    existingReviews.map((review) => review.analysisId),
+  const manuallyReviewedAnalysisIds = new Set(
+    manualReviews.map((review) => review.analysisId),
   );
-  const availableAnalyses = listAnalyses()
-    .filter((analysis) => !reviewedAnalysisIds.has(analysis.id))
+  const analyses = listAnalyses()
     .sort((left, right) => left.id.localeCompare(right.id));
-  const correctExisting = existingTestReviews.filter(
-    (review) => review.judgment === "correct",
-  ).length;
-  const incorrectExisting = existingTestReviews.filter(
-    (review) => review.judgment === "incorrect",
-  ).length;
-  const correctNeeded = Math.max(0, CORRECT_TARGET - correctExisting);
-  const incorrectNeeded = Math.max(0, INCORRECT_TARGET - incorrectExisting);
-  const correctAnalyses = availableAnalyses.slice(0, correctNeeded);
-  const incorrectAnalyses = availableAnalyses.slice(
-    correctNeeded,
-    correctNeeded + incorrectNeeded,
-  );
-  const createdReviews = [
-    ...correctAnalyses.map((analysis, index) =>
-      buildCorrectReview(analysis, correctExisting + index),
-    ),
-    ...incorrectAnalyses.map((analysis, index) =>
-      buildIncorrectReview(analysis, incorrectExisting + index),
-    ),
-  ];
+  const seedReviews = analyses
+    .map((analysis, index) =>
+      manuallyReviewedAnalysisIds.has(analysis.id)
+        ? null
+        : buildSeedReview(analysis, index),
+    )
+    .filter((review): review is Review => review !== null);
 
-  createdReviews.forEach(saveReview);
+  writeCollection(STORAGE_KEYS.reviews, [...manualReviews, ...seedReviews]);
+  writeCollection(
+    STORAGE_KEYS.reviewResults,
+    existingReviewResults.filter(
+      (result) => !result.reviewId.startsWith(TEST_REVIEW_PREFIX),
+    ),
+  );
 
   const badCases = getBadCasesFromRepositories();
   const incorrectAnalysisIds = new Set(
@@ -143,9 +170,12 @@ export function seedAiEvaluationReviews(): AiEvaluationSeedResult {
   );
 
   return {
-    reviewsCreated: createdReviews.length,
+    reviewsCreated: seedReviews.length,
     correctReviewsTotal: finalTestReviews.filter(
       (review) => review.judgment === "correct",
+    ).length,
+    partiallyCorrectReviewsTotal: finalTestReviews.filter(
+      (review) => review.judgment === "partially_correct",
     ).length,
     incorrectReviewsTotal: finalTestReviews.filter(
       (review) => review.judgment === "incorrect",

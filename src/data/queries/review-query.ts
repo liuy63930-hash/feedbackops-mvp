@@ -78,6 +78,20 @@ export function getReviewWorkspaceSnapshot(): ReviewWorkspaceSnapshot {
   const reviewedAnalysisIds = new Set(
     reviewResults.map((result) => result.analysisId),
   );
+  const manualReviewAnalysisIds = new Set(
+    analyses
+      .filter((analysis) => {
+        const confidence = normalizeConfidence(analysis.confidence);
+        return (
+          analysis.priority === "高" ||
+          confidence < LOW_CONFIDENCE_THRESHOLD ||
+          analysis.category === "待确认分类" ||
+          analysis.causeDirection === "待确认" ||
+          analysis.needsRd === "待确认"
+        );
+      })
+      .map((analysis) => analysis.id),
+  );
 
   const pendingTasks = analyses
     .map((analysis): ReviewTaskView | null => {
@@ -125,6 +139,7 @@ export function getReviewWorkspaceSnapshot(): ReviewWorkspaceSnapshot {
     );
 
   const records = reviewResults
+    .filter((result) => manualReviewAnalysisIds.has(result.analysisId))
     .map((result): ReviewRecordView => ({
       id: result.id,
       originalFeedback: result.originalFeedback,

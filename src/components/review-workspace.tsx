@@ -65,6 +65,12 @@ export function ReviewWorkspace() {
   const lowConfidenceCount = pendingTasks.filter(
     (task) => task.confidence < 0.7,
   ).length;
+  const pendingConfirmationCount = pendingTasks.filter(
+    (task) =>
+      task.category === "待确认分类" ||
+      task.causeDirection === "待确认" ||
+      task.needsRd === "待确认",
+  ).length;
 
   useEffect(() => {
     const refresh = () => {
@@ -169,7 +175,7 @@ export function ReviewWorkspace() {
         <div className="flex flex-1 items-center justify-end pb-3">
           <p className="text-sm font-medium text-slate-500">
             {activeTab === "pending"
-              ? `当前有 ${pendingTasks.length} 条反馈待人工确认（高优问题 ${highPriorityCount} 条，低置信度 ${lowConfidenceCount} 条）`
+              ? `当前有 ${pendingTasks.length} 条反馈待人工确认（高优问题 ${highPriorityCount} 条，低置信度 ${lowConfidenceCount} 条，待确认问题 ${pendingConfirmationCount} 条）`
               : `共 ${reviewRecords.length} 条已完成人工审核记录`}
           </p>
         </div>
@@ -209,7 +215,7 @@ export function ReviewWorkspace() {
           !
         </span>
         {activeTab === "pending"
-          ? "说明：高优先级或 AI 置信度低于 70% 的 Analysis 自动进入待复核队列；提交后保存为 Review 并从列表移除。"
+          ? "说明：进入人工复核的数据包括高优先级问题、AI 低置信度问题、分类待确认问题、归因待确认问题和产研介入待确认问题；提交后保存为 Review 并从列表移除。"
           : "说明：复核记录用于追踪 AI 判断与人工最终判断的差异。"}
       </div>
 

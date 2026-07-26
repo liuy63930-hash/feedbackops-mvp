@@ -24,13 +24,31 @@ export function getAgentEvaluation(): AgentEvaluationData {
   const reviewResults = listReviewResults();
   if (reviewResults.length === 0) return emptyEvaluation;
 
-  const classificationMatched = reviewResults.filter(
+  const classificationSamples = reviewResults.filter(
+    (result) =>
+      typeof result.humanCategory === "string" &&
+      result.humanCategory.trim().length > 0,
+  );
+  const prioritySamples = reviewResults.filter(
+    (result) =>
+      typeof result.humanPriority === "string" &&
+      result.humanPriority.trim().length > 0,
+  );
+  const overallSamples = reviewResults.filter(
+    (result) =>
+      typeof result.humanCategory === "string" &&
+      result.humanCategory.trim().length > 0 &&
+      typeof result.humanPriority === "string" &&
+      result.humanPriority.trim().length > 0,
+  );
+
+  const classificationMatched = classificationSamples.filter(
     (result) => result.aiCategory === result.humanCategory,
   ).length;
-  const priorityMatched = reviewResults.filter(
+  const priorityMatched = prioritySamples.filter(
     (result) => result.aiPriority === result.humanPriority,
   ).length;
-  const overallMatched = reviewResults.filter(
+  const overallMatched = overallSamples.filter(
     (result) =>
       result.aiCategory === result.humanCategory &&
       result.aiPriority === result.humanPriority,
@@ -43,10 +61,10 @@ export function getAgentEvaluation(): AgentEvaluationData {
   return {
     classificationAccuracy: calculateAccuracy(
       classificationMatched,
-      reviewResults.length,
+      classificationSamples.length,
     ),
-    priorityAccuracy: calculateAccuracy(priorityMatched, reviewResults.length),
-    overallAccuracy: calculateAccuracy(overallMatched, reviewResults.length),
+    priorityAccuracy: calculateAccuracy(priorityMatched, prioritySamples.length),
+    overallAccuracy: calculateAccuracy(overallMatched, overallSamples.length),
     evaluatedAt: latestReviewedAt?.slice(0, 10) ?? null,
     sampleSize: reviewResults.length,
   };

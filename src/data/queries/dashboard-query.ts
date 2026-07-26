@@ -31,7 +31,6 @@ export interface DashboardSnapshot {
   analysisCount: number;
   badCaseCount: number;
   reviewCount: number;
-  reviewAccuracy: number | null;
   highPriorityCount: number;
   categoryStats: DashboardCategoryStat[];
   highPriorityAnalyses: Analysis[];
@@ -83,12 +82,6 @@ export function getDashboardSnapshot(): DashboardSnapshot {
     };
   });
 
-  const consistentReviewCount = reviewResults.filter(
-    (result) =>
-      result.aiCategory === result.humanCategory &&
-      result.aiPriority === result.humanPriority,
-  ).length;
-
   return {
     feedbackCount: new Set(
       analysisResults.map((analysis) => analysis.feedbackId),
@@ -96,12 +89,6 @@ export function getDashboardSnapshot(): DashboardSnapshot {
     analysisCount: analysisResults.length,
     badCaseCount: badCases.length,
     reviewCount: reviewResults.length,
-    reviewAccuracy:
-      reviewResults.length === 0
-        ? null
-        : Number(
-            ((consistentReviewCount / reviewResults.length) * 100).toFixed(1),
-          ),
     highPriorityCount: highPriorityAnalyses.length,
     categoryStats,
     highPriorityAnalyses: listedHighPriorityAnalyses,
